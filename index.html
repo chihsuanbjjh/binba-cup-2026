@@ -18,6 +18,12 @@ nav button.on{color:var(--ink);border-bottom-color:#e0b800}
 main{max-width:860px;margin:0 auto;padding:14px max(16px,env(safe-area-inset-right)) 40px max(16px,env(safe-area-inset-left))}
 h2{font-size:17px;margin:22px 0 8px}
 .bar{font-size:12.5px;color:var(--sub);display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap}
+.score-search{margin-bottom:16px;padding:12px;border:1px solid var(--line);border-radius:10px;background:var(--card)}
+.score-search label{display:block;font-weight:700;margin-bottom:5px}
+.score-search input{width:100%;min-height:44px;padding:8px 10px;border:1px solid var(--sub);border-radius:7px;background:var(--bg);color:var(--ink);font:inherit;font-size:16px}
+.search-status{color:var(--sub);font-size:13px;margin:6px 0 0}
+.search-status:empty{display:none}
+.search-results h2{margin-top:12px}
 .wrap{overflow-x:auto}
 table{border-collapse:collapse;width:100%;background:var(--card);border:1px solid var(--line);border-radius:8px}
 th,td{padding:8px 8px;border-bottom:1px solid var(--line);text-align:center;vertical-align:middle;white-space:nowrap}
@@ -71,7 +77,15 @@ footer{text-align:center;color:var(--sub);font-size:12px;padding:0 16px 24px}
 <body>
 <header><h1>2026 濱霸盃 羽球對戰即時成績</h1><p>濱江實驗國中 x 濱江國小　12/5　三樓體育館</p></header>
 <nav id="tabs"></nav>
-<main id="app"><p>載入中…</p></main>
+<main>
+  <section class="score-search" aria-label="選手姓名搜尋">
+    <label for="player-search">搜尋選手姓名</label>
+    <input id="player-search" type="search" placeholder="輸入全名或部分姓名" autocomplete="off">
+    <p id="search-status" class="search-status" role="status"></p>
+    <div id="search-results" class="search-results"></div>
+  </section>
+  <div id="app"><p>載入中…</p></div>
+</main>
 <footer>羽球對戰成績每 20 秒自動更新　資料來源：大會賽程表（Google 試算表）</footer>
 <script>
 // ===== 設定：只需改這裡 =====
@@ -209,6 +223,33 @@ function card(m){
   <div class="r ${wa?"w":""}"><span>${esc(m.a)}</span><b>${d?m.sa:""}</b></div>
   <div class="r ${wb?"w":""}"><span>${esc(m.b)}</span><b>${d?m.sb:""}</b></div></div>`}
 
+function searchKey(value){
+  return String(value??"").normalize("NFKC").toLowerCase().replace(/\s+/g,"");
+}
+
+function renderSearch(){
+  const query = searchKey($("#player-search").value);
+  const status = $("#search-status");
+  const results = $("#search-results");
+  let count = 0;
+  const sections = query ? Object.keys(EVENTS).map(event=>{
+    const matches = (data[event]?.matches || []).filter(match=>
+      [match.a,match.b].some(team=>searchKey(team).includes(query))
+    );
+    if(!matches.length) return "";
+    count += matches.length;
+    return `<h2>${event} · ${matches.length} 場</h2><div class="grid">${matches.map(card).join("")}</div>`;
+  }).join("") : "";
+  let message = "";
+  if(query){
+    if(!updated) message = "正在讀取賽程，請稍候…";
+    else if(count) message = `找到 ${count} 場對戰`;
+    else message = "找不到符合的對戰，可以試試部分姓名。";
+  }
+  if(status.textContent!==message) status.textContent=message;
+  results.innerHTML=sections;
+}
+
 function tabs(){$("#tabs").innerHTML=Object.keys(EVENTS).map(k=>`<button class="${k==cur?"on":""}" data-k="${k}">${k}</button>`).join("");
   $("#tabs").onclick=e=>{const k=e.target.dataset.k;if(k){cur=k;tabs();render()}}}
 
@@ -219,10 +260,13 @@ async function load(){
       const [s,t]=await Promise.all([sheet(c.schedGid,refreshId),sheet(c.tableGid,refreshId)]);
       data[k]={matches:parseMatches(s),table:parseTable(t)}});
     jobs.push(sheet(FINAL_GID,refreshId).then(r=>{data._final=r.slice(1)}).catch(()=>{}));
-    await Promise.all(jobs);updated=new Date();render()
+    await Promise.all(jobs);updated=new Date();render();renderSearch()
   }catch(e){
-    if(!data[cur])$("#app").innerHTML='<div class="err">無法讀取羽球成績。請確認 Google 試算表仍維持「發佈到網路」，然後重新整理。</div>'}
+    if(!data[cur])$("#app").innerHTML='<div class="err">無法讀取羽球成績。請確認 Google 試算表仍維持「發佈到網路」，然後重新整理。</div>';
+    if(!updated && searchKey($("#player-search").value)) $("#search-status").textContent="暫時無法讀取賽程，稍後會自動重試。";
+  }
 }
+$("#player-search").addEventListener("input",renderSearch);
 tabs();load();setInterval(load,REFRESH_MS);
 </script>
 </body>
