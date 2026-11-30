@@ -1,0 +1,142 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>2026 濱霸盃 羽球對戰即時成績</title>
+<style>
+:root{--bg:#fffdf3;--card:#fff;--ink:#37362c;--sub:#6f6c5a;--line:#e6e1c8;--y:#feea61;--ok:#1f7a45;--okbg:#e3f4e9;--live:#c2410c;--livebg:#ffedd5}
+@media (prefers-color-scheme:dark){:root{--bg:#1d1c16;--card:#2a2920;--ink:#f3f0dc;--sub:#b3b09a;--line:#4a4836;--ok:#7fd9a1;--okbg:#1f3a2a;--live:#fdba74;--livebg:#3b2a17}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 -apple-system,"Noto Sans TC","PingFang TC","Microsoft JhengHei",sans-serif}
+header{background:var(--y);color:#37362c;padding:18px max(16px,env(safe-area-inset-right)) 14px max(16px,env(safe-area-inset-left));text-align:center}
+header h1{margin:0;font-size:26px}
+header p{margin:2px 0 0;font-size:13px;opacity:.8}
+nav{display:flex;position:sticky;top:0;background:var(--bg);border-bottom:1px solid var(--line);z-index:5}
+nav button{flex:1;padding:12px 4px;border:0;background:none;color:var(--sub);font-weight:600;font-size:16px;font-family:inherit;border-bottom:3px solid transparent;cursor:pointer}
+nav button.on{color:var(--ink);border-bottom-color:#e0b800}
+main{max-width:860px;margin:0 auto;padding:14px max(16px,env(safe-area-inset-right)) 40px max(16px,env(safe-area-inset-left))}
+h2{font-size:17px;margin:22px 0 8px}
+.bar{font-size:12.5px;color:var(--sub);display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap}
+.wrap{overflow-x:auto}
+table{border-collapse:collapse;width:100%;background:var(--card);border:1px solid var(--line);border-radius:8px}
+th,td{padding:8px 8px;border-bottom:1px solid var(--line);text-align:center;vertical-align:middle;white-space:nowrap}
+th{font-size:12.5px;color:var(--sub);font-weight:600}
+td.t{text-align:left;white-space:normal;min-width:130px}
+tr.adv td{background:var(--okbg)}
+.tag{font-size:11.5px;padding:1px 7px;border-radius:99px;background:var(--ok);color:#fff;margin-left:6px;white-space:nowrap}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:10px}
+.m{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:10px 12px}
+.m.live{border-color:var(--live);background:var(--livebg)}
+.m .h{display:flex;justify-content:space-between;font-size:12.5px;color:var(--sub);margin-bottom:6px;gap:6px}
+.m .r{display:flex;justify-content:space-between;gap:8px;padding:3px 0}
+.m .r b{font-variant-numeric:tabular-nums}
+.m .w{font-weight:700}
+.k{font-size:12px;color:var(--sub);margin:16px 0 6px}
+.badge{font-size:11.5px;color:var(--live);font-weight:700}
+.final{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px}
+.final div{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:10px;text-align:center}
+.final small{display:block;color:var(--sub)}
+.err{padding:12px;background:var(--livebg);border-radius:8px;color:var(--live)}
+footer{text-align:center;color:var(--sub);font-size:12px;padding:0 16px 24px}
+</style>
+</head>
+<body>
+<header><h1>2026 濱霸盃 羽球對戰即時成績</h1><p>濱江實驗國中 x 濱江國小　12/5　三樓體育館</p></header>
+<nav id="tabs"></nav>
+<main id="app"><p>載入中…</p></main>
+<footer>羽球對戰成績每 20 秒自動更新　資料來源：大會賽程表（Google 試算表）</footer>
+<script>
+// ===== 設定：只需改這裡 =====
+const PUBLISHED_CSV_URL = "https://docs.google.com/spreadsheets/d/e/2PACX-1vTMzUSOEcq2C-tcPUNQDCqbhkolopJ_7789OZz4ju6fJRFuwoALOw0ln63KEpHLR_InhqtJtE4b_qUg/pub?output=csv";
+const REFRESH_MS = 20000;
+// 各項目：公開 CSV 分頁 gid、各組晉級名額
+const EVENTS = {
+  "男雙": {schedGid:"1235181435", tableGid:"557591422", quota:{A:2,B:1,C:1}},
+  "女雙": {schedGid:"2007472996", tableGid:"1053985083", quota:{A:2,B:2}},
+  "混雙": {schedGid:"1347511184", tableGid:"1881947189", quota:{A:2,B:2}}
+};
+const FINAL_GID = "1137471717";
+// ============================
+const $ = s => document.querySelector(s);
+let cur = "男雙", data = {}, updated = null;
+
+function csv(t){const rows=[];let r=[],c="",q=false;
+  for(let i=0;i<t.length;i++){const ch=t[i];
+    if(q){if(ch=='"'){if(t[i+1]=='"'){c+='"';i++}else q=false}else c+=ch}
+    else if(ch=='"')q=true;else if(ch==','){r.push(c);c=""}
+    else if(ch=='\n'){r.push(c);rows.push(r);r=[];c=""}else if(ch!='\r')c+=ch}
+  if(c!==""||r.length){r.push(c);rows.push(r)}return rows}
+async function sheet(gid){
+  const u=new URL(PUBLISHED_CSV_URL);
+  u.searchParams.set("gid",gid);
+  u.searchParams.set("single","true");
+  const res=await fetch(u,{cache:"no-store"});if(!res.ok)throw new Error(`gid ${gid}`);
+  return csv(await res.text())}
+const num = v => { const n=parseFloat(v); return isNaN(n)?null:n };
+function esc(s){return String(s??"").replace(/[&<>"]/g,m=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[m]))}
+
+function parseMatches(rows){
+  return rows.slice(1).filter(r=>r[2]).map(r=>({
+    court:r[1],no:r[2],time:r[3],kind:r[5],grp:r[5],stage:/^[A-Z]$/.test(r[5])?"小組"+r[5]:r[5],a:r[6],b:r[7],sa:num(r[8]),sb:num(r[10])}))}
+const done = m => m.sa!==null && m.sb!==null && (m.sa>0||m.sb>0);
+function parseTable(rows){
+  return rows.slice(1).filter(r=>/^[A-Z]$/.test(r[0]||"")&&r[2]).map(r=>({
+    g:r[0],pos:r[1],team:r[2],played:num(r[3])||0,win:num(r[4])||0,pf:num(r[5])||0,pa:num(r[6])||0,
+    rate:num(r[7])||0,rank:num(r[10])}))}
+function startMin(t){const m=/^(\d+):(\d+)/.exec(t||"");return m?+m[1]*60+ +m[2]:null}
+
+function render(){
+  const ev=data[cur];if(!ev){$("#app").innerHTML="<p>載入中…</p>";return}
+  const cfg=EVENTS[cur], ms=ev.matches, tb=ev.table;
+  const groups=[...new Set(tb.map(t=>t.g))];
+  let h=`<div class="bar"><span>${cur}　共 ${ms.length} 場　已完成 ${ms.filter(done).length} 場</span><span>更新：${updated?updated.toLocaleTimeString("zh-TW",{hour12:false}):""}</span></div>`;
+  // 小組積分
+  h+="<h2>小組積分</h2>";
+  for(const g of groups){
+    const rows=tb.filter(t=>t.g==g);
+    const finished=rows.every(t=>t.played>=rows.length-1);
+    rows.sort((a,b)=> (a.rank&&b.rank)?a.rank-b.rank : (b.win-a.win)||(b.rate-a.rate)||(b.pf-a.pf));
+    const q=cfg.quota[g]||0;
+    h+=`<p class="k">${g} 組${finished?"　小組賽已結束":""}　取前 ${q} 名晉級四強</p><div class="wrap"><table><tr><th>名次</th><th>隊伍</th><th>已賽</th><th>勝場</th><th>得分</th><th>失分</th><th>得分率</th></tr>`;
+    rows.forEach((t,i)=>{const adv=i<q&&t.played>0;
+      h+=`<tr class="${adv?"adv":""}"><td>${i+1}</td><td class="t">${esc(t.team)}${adv&&finished?'<span class="tag">晉級</span>':""}</td><td>${t.played}</td><td><b>${t.win}</b></td><td>${t.pf}</td><td>${t.pa}</td><td>${t.rate.toFixed(3)}</td></tr>`});
+    h+="</table></div>"}
+  // 淘汰賽
+  const ko=ms.filter(m=>["四強","季殿","冠亞"].includes(m.kind));
+  h+="<h2>四強・季殿・冠亞</h2><div class='grid'>"+ko.map(card).join("")+"</div>";
+  // 小組賽程
+  const gm=ms.filter(m=>!["四強","季殿","冠亞"].includes(m.kind));
+  h+="<h2>小組賽賽程與比數</h2><div class='grid'>"+gm.map(card).join("")+"</div>";
+  // 最終名次
+  const f=data._final&&data._final.find(r=>r[0]==cur);
+  if(f&&f.slice(1,5).some(x=>x)){
+    h+="<h2>最終名次</h2><div class='final'>"+["第1名","第2名","第3名","第4名"].map((n,i)=>`<div><small>${n}</small><b>${esc(f[i+1]||"—")}</b></div>`).join("")+"</div>"}
+  $("#app").innerHTML=h}
+
+function card(m){
+  const d=done(m),now=new Date(),nm=now.getHours()*60+now.getMinutes(),s=startMin(m.time);
+  const live=!d&&s!==null&&nm>=s&&nm<s+15&&new Date().getMonth()==11&&new Date().getDate()==5;
+  const wa=d&&m.sa>m.sb, wb=d&&m.sb>m.sa;
+  return `<div class="m${live?" live":""}"><div class="h"><span>${esc(m.no)}　${esc(m.court)}</span><span>${live?'<span class="badge">進行中</span>':esc(m.time)}</span></div>
+  <div class="k">${esc(m.stage)}</div>
+  <div class="r ${wa?"w":""}"><span>${esc(m.a)}</span><b>${d?m.sa:""}</b></div>
+  <div class="r ${wb?"w":""}"><span>${esc(m.b)}</span><b>${d?m.sb:""}</b></div></div>`}
+
+function tabs(){$("#tabs").innerHTML=Object.keys(EVENTS).map(k=>`<button class="${k==cur?"on":""}" data-k="${k}">${k}</button>`).join("");
+  $("#tabs").onclick=e=>{const k=e.target.dataset.k;if(k){cur=k;tabs();render()}}}
+
+async function load(){
+  try{
+    const jobs=Object.entries(EVENTS).map(async([k,c])=>{
+      const [s,t]=await Promise.all([sheet(c.schedGid),sheet(c.tableGid)]);
+      data[k]={matches:parseMatches(s),table:parseTable(t)}});
+    jobs.push(sheet(FINAL_GID).then(r=>{data._final=r.slice(1)}).catch(()=>{}));
+    await Promise.all(jobs);updated=new Date();render()
+  }catch(e){
+    if(!data[cur])$("#app").innerHTML='<div class="err">無法讀取羽球成績。請確認 Google 試算表仍維持「發佈到網路」，然後重新整理。</div>'}
+}
+tabs();load();setInterval(load,REFRESH_MS);
+</script>
+</body>
+</html>
