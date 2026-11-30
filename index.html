@@ -26,6 +26,20 @@ td.t{text-align:left;white-space:normal;min-width:130px}
 tr.adv td{background:var(--okbg)}
 .tag{font-size:11.5px;padding:1px 7px;border-radius:99px;background:var(--ok);color:#fff;margin-left:6px;white-space:nowrap}
 .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:10px}
+.group-maps{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,380px),1fr));gap:10px}
+.map-note{font-size:12px;color:var(--sub);margin:0 0 8px}
+.group-map{margin:0;padding:10px;background:var(--card);border:1px solid var(--line);border-radius:10px;min-width:0}
+.group-map figcaption{font-weight:700;padding:0 4px}
+.match-map{position:relative;width:380px;height:230px;margin:auto}
+.map-team,.map-score,.map-link{position:absolute}
+.map-team,.map-score{transform:translate(-50%,-50%);text-align:center}
+.map-team{z-index:1;width:144px;min-height:56px;padding:4px 6px;display:grid;place-content:center;overflow-wrap:anywhere;border-radius:9px;background:#dcecfb;color:#183b58;font-size:13px;line-height:1.25}
+.map-team small,.map-score small{display:block;font-size:11px}
+.map-team small{font-weight:700}
+.map-link{height:2px;transform-origin:left center;background:var(--sub);opacity:.55}
+.map-score{z-index:2;padding:2px 4px;border:1px solid var(--line);border-radius:6px;background:var(--card);color:var(--sub);font-size:12px;line-height:1.15;white-space:nowrap}
+.map-score b{font-variant-numeric:tabular-nums}
+.map-score.scored{background:var(--okbg);color:var(--ok)}
 .m{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:10px 12px}
 .m.live{border-color:var(--live);background:var(--livebg)}
 .m .h{display:flex;justify-content:space-between;font-size:12.5px;color:var(--sub);margin-bottom:6px;gap:6px}
@@ -67,10 +81,11 @@ function csv(t){const rows=[];let r=[],c="",q=false;
     else if(ch=='"')q=true;else if(ch==','){r.push(c);c=""}
     else if(ch=='\n'){r.push(c);rows.push(r);r=[];c=""}else if(ch!='\r')c+=ch}
   if(c!==""||r.length){r.push(c);rows.push(r)}return rows}
-async function sheet(gid){
+async function sheet(gid, refreshId){
   const u=new URL(PUBLISHED_CSV_URL);
   u.searchParams.set("gid",gid);
   u.searchParams.set("single","true");
+  u.searchParams.set("_refresh",refreshId);
   const res=await fetch(u,{cache:"no-store"});if(!res.ok)throw new Error(`gid ${gid}`);
   return csv(await res.text())}
 const num = v => { const n=parseFloat(v); return isNaN(n)?null:n };
@@ -78,7 +93,7 @@ function esc(s){return String(s??"").replace(/[&<>"]/g,m=>({"&":"&amp;","<":"&lt
 
 function parseMatches(rows){
   return rows.slice(1).filter(r=>r[2]).map(r=>({
-    court:r[1],no:r[2],time:r[3],kind:r[5],grp:r[5],stage:/^[A-Z]$/.test(r[5])?"小組"+r[5]:r[5],a:r[6],b:r[7],sa:num(r[8]),sb:num(r[10])}))}
+    seq:r[0],court:r[1],no:r[2],time:r[3],kind:r[5],grp:r[5],stage:/^[A-Z]$/.test(r[5])?"小組"+r[5]:r[5],a:r[6],b:r[7],sa:num(r[8]),sb:num(r[10])}))}
 const done = m => m.sa!==null && m.sb!==null && (m.sa>0||m.sb>0);
 function parseTable(rows){
   return rows.slice(1).filter(r=>/^[A-Z]$/.test(r[0]||"")&&r[2]).map(r=>({
@@ -86,11 +101,54 @@ function parseTable(rows){
     rate:num(r[7])||0,rank:num(r[10])}))}
 function startMin(t){const m=/^(\d+):(\d+)/.exec(t||"");return m?+m[1]*60+ +m[2]:null}
 
+function groupMap(group, teams, matches, quota){
+  const spots = teams.length === 3
+    ? [[190,38],[84,191],[296,191]]
+    : [[84,38],[296,38],[84,191],[296,191]];
+  const position = team => teams.findIndex(row => row.team.trim() === team.trim());
+  const location = (x,y) => `left:${x}px;top:${y}px`;
+  const nodes = teams.map((team, index) => {
+    const [x,y] = spots[index];
+    return `<div class="map-team" style="${location(x,y)}"><small>${esc(team.pos)}</small>${esc(team.team)}</div>`;
+  }).join("");
+  const edges = matches.map(match => {
+    const first = position(match.a || "");
+    const second = position(match.b || "");
+    if(first < 0 || second < 0 || first === second) return "";
+    const [x1,y1] = spots[first];
+    const [x2,y2] = spots[second];
+    const dx = x2 - x1, dy = y2 - y1;
+    const diagonal = teams.length === 4 && dx !== 0 && dy !== 0;
+    const labelAt = diagonal ? (y1 < y2 ? 0.34 : 0.66) : 0.5;
+    const complete = done(match);
+    // Read each score from left to right, or from top to bottom for a vertical line.
+    const inOrder = x1 < x2 || (x1 === x2 && y1 < y2);
+    const [a,b,sa,sb] = inOrder
+      ? [match.a,match.b,match.sa,match.sb]
+      : [match.b,match.a,match.sb,match.sa];
+    const score = complete ? `${sa}：${sb}` : "待登錄";
+    const description = `${a} 對 ${b}，${score}`;
+    return `<div class="map-link" aria-hidden="true" style="${location(x1,y1)};width:${Math.hypot(dx,dy)}px;transform:rotate(${Math.atan2(dy,dx)}rad)"></div>
+      <div class="map-score${complete?" scored":""}" role="img" aria-label="${esc(description)}" title="${esc(description)}" style="${location(x1+dx*labelAt,y1+dy*labelAt)}"><small>#${esc(match.seq)}</small><b>${score}</b></div>`;
+  }).join("");
+  return `<figure class="group-map"><figcaption>${esc(group)} 組 · 取前 ${quota} 名晉級</figcaption>
+    <div class="wrap"><div class="match-map">${nodes}${edges}</div></div></figure>`;
+}
+
 function render(){
   const ev=data[cur];if(!ev){$("#app").innerHTML="<p>載入中…</p>";return}
   const cfg=EVENTS[cur], ms=ev.matches, tb=ev.table;
   const groups=[...new Set(tb.map(t=>t.g))];
   let h=`<div class="bar"><span>${cur}　共 ${ms.length} 場　已完成 ${ms.filter(done).length} 場</span><span>更新：${updated?updated.toLocaleTimeString("zh-TW",{hour12:false}):""}</span></div>`;
+  const maps = groups.map(g => {
+    const teams = tb.filter(t=>t.g===g).sort((a,b)=>a.pos.localeCompare(b.pos));
+    return teams.length === 3 || teams.length === 4
+      ? groupMap(g, teams, ms.filter(m=>m.grp===g), cfg.quota[g]||0)
+      : "";
+  }).join("");
+  if(maps) h += `<h2>小組對戰圖</h2>
+    <p class="map-note">比分依隊伍位置由左到右排列，直線對戰由上到下。# 為賽程序號。</p>
+    <div class="group-maps">${maps}</div>`;
   // 小組積分
   h+="<h2>小組積分</h2>";
   for(const g of groups){
@@ -128,10 +186,11 @@ function tabs(){$("#tabs").innerHTML=Object.keys(EVENTS).map(k=>`<button class="
 
 async function load(){
   try{
+    const refreshId = Date.now();
     const jobs=Object.entries(EVENTS).map(async([k,c])=>{
-      const [s,t]=await Promise.all([sheet(c.schedGid),sheet(c.tableGid)]);
+      const [s,t]=await Promise.all([sheet(c.schedGid,refreshId),sheet(c.tableGid,refreshId)]);
       data[k]={matches:parseMatches(s),table:parseTable(t)}});
-    jobs.push(sheet(FINAL_GID).then(r=>{data._final=r.slice(1)}).catch(()=>{}));
+    jobs.push(sheet(FINAL_GID,refreshId).then(r=>{data._final=r.slice(1)}).catch(()=>{}));
     await Promise.all(jobs);updated=new Date();render()
   }catch(e){
     if(!data[cur])$("#app").innerHTML='<div class="err">無法讀取羽球成績。請確認 Google 試算表仍維持「發佈到網路」，然後重新整理。</div>'}
