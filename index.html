@@ -120,7 +120,7 @@ function esc(s){return String(s??"").replace(/[&<>"]/g,m=>({"&":"&amp;","<":"&lt
 
 function parseMatches(rows){
   return rows.slice(1).filter(r=>r[2]).map(r=>({
-    seq:r[0],court:r[1],no:r[2],time:r[3],kind:r[5],grp:r[5],stage:/^[A-Z]$/.test(r[5])?"小組"+r[5]:r[5],a:r[6],b:r[7],sa:num(r[8]),sb:num(r[10])}))}
+    seq:r[0],no:r[2],time:r[3],kind:r[5],grp:r[5],stage:/^[A-Z]$/.test(r[5])?"小組"+r[5]:r[5],a:r[6],b:r[7],sa:num(r[8]),sb:num(r[10])}))}
 const done = m => m.sa!==null && m.sb!==null && (m.sa>0||m.sb>0);
 function parseTable(rows){
   return rows.slice(1).filter(r=>/^[A-Z]$/.test(r[0]||"")&&r[2]).map(r=>({
@@ -218,7 +218,7 @@ function card(m){
   const d=done(m),now=new Date(),nm=now.getHours()*60+now.getMinutes(),s=startMin(m.time);
   const live=!d&&s!==null&&nm>=s&&nm<s+15&&new Date().getMonth()==11&&new Date().getDate()==5;
   const wa=d&&m.sa>m.sb, wb=d&&m.sb>m.sa;
-  return `<div class="m${live?" live":""}"><div class="h"><span>${esc(m.no)}　${esc(m.court)}</span><span>${live?'<span class="badge">進行中</span>':esc(m.time)}</span></div>
+  return `<div class="m${live?" live":""}"><div class="h"><span>${esc(m.no)}</span><span>${live?'<span class="badge">進行中</span>':esc(m.time)}</span></div>
   <div class="k">${esc(m.stage)}</div>
   <div class="r ${wa?"w":""}"><span>${esc(m.a)}</span><b>${d?m.sa:""}</b></div>
   <div class="r ${wb?"w":""}"><span>${esc(m.b)}</span><b>${d?m.sb:""}</b></div></div>`}
