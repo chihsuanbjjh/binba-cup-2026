@@ -48,9 +48,22 @@ tr.adv td{background:var(--okbg)}
 .m .w{font-weight:700}
 .k{font-size:12px;color:var(--sub);margin:16px 0 6px}
 .badge{font-size:11.5px;color:var(--live);font-weight:700}
-.final{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px}
-.final div{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:10px;text-align:center}
-.final small{display:block;color:var(--sub)}
+.bracket{padding:12px;background:var(--card);border:1px solid var(--line);border-radius:12px}
+.bracket-round,.bracket-routes,.bracket-ranks{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.bracket .m{min-width:0}
+.bracket .m .r span{min-width:0;overflow-wrap:anywhere}
+.bracket .m .k{margin-top:6px}
+.bracket-join{position:relative;height:32px;color:var(--sub)}
+.bracket-join::before,.bracket-join::after{content:"";position:absolute;left:25%;width:50%;height:10px;border:1px solid currentColor}
+.bracket-join::before{top:0;border-top:0}
+.bracket-join::after{bottom:0;border-bottom:0}
+.bracket-join span{position:absolute;left:50%;top:9px;bottom:9px;border-left:1px solid currentColor}
+.bracket-route{margin:0 0 4px;text-align:center;color:var(--sub);font-size:12px}
+.bracket-ranks{margin-top:10px}
+.bracket-rank{min-width:0;padding:7px 4px;border-radius:7px;background:var(--bg);text-align:center;overflow-wrap:anywhere}
+.bracket-rank small{display:block;color:var(--sub)}
+.bracket-rank.is-first{background:#ffed9c;color:#37362c}
+.bracket-rank.is-first small{color:#514523}
 .err{padding:12px;background:var(--livebg);border-radius:8px;color:var(--live)}
 footer{text-align:center;color:var(--sub);font-size:12px;padding:0 16px 24px}
 </style>
@@ -135,11 +148,33 @@ function groupMap(group, teams, matches, quota){
     <div class="wrap"><div class="match-map">${nodes}${edges}</div></div></figure>`;
 }
 
+function knockoutBracket(matches, finalRanks){
+  const semifinals = matches.filter(match=>match.kind==="四強");
+  const placements = [
+    {kind:"冠亞", route:"四強勝方", places:[1,2]},
+    {kind:"季殿", route:"四強敗方", places:[3,4]}
+  ];
+  const lanes = placements.map(({kind,route,places})=>{
+    const match = matches.find(item=>item.kind===kind);
+    const ranks = places.map(place=>`<div class="bracket-rank${place===1?" is-first":""}">
+      <small>第 ${place} 名</small><b>${esc(finalRanks?.[place] || "待確定")}</b></div>`).join("");
+    return `<div><p class="bracket-route">${route} ↓</p>
+      ${match?card(match):`<div class="m">${kind}賽待公布</div>`}
+      <div class="bracket-ranks">${ranks}</div></div>`;
+  }).join("");
+  return `<h2>四強與名次圖</h2><div class="bracket">
+    <div class="bracket-round">${semifinals.map(card).join("")}</div>
+    <div class="bracket-join" aria-hidden="true"><span></span></div>
+    <div class="bracket-routes">${lanes}</div></div>`;
+}
+
 function render(){
   const ev=data[cur];if(!ev){$("#app").innerHTML="<p>載入中…</p>";return}
   const cfg=EVENTS[cur], ms=ev.matches, tb=ev.table;
   const groups=[...new Set(tb.map(t=>t.g))];
   let h=`<div class="bar"><span>${cur}　共 ${ms.length} 場　已完成 ${ms.filter(done).length} 場</span><span>更新：${updated?updated.toLocaleTimeString("zh-TW",{hour12:false}):""}</span></div>`;
+  const finalRanks = data._final?.find(row=>row[0]===cur);
+  h += knockoutBracket(ms, finalRanks);
   const maps = groups.map(g => {
     const teams = tb.filter(t=>t.g===g).sort((a,b)=>a.pos.localeCompare(b.pos));
     return teams.length === 3 || teams.length === 4
@@ -160,16 +195,9 @@ function render(){
     rows.forEach((t,i)=>{const adv=i<q&&t.played>0;
       h+=`<tr class="${adv?"adv":""}"><td>${i+1}</td><td class="t">${esc(t.team)}${adv&&finished?'<span class="tag">晉級</span>':""}</td><td>${t.played}</td><td><b>${t.win}</b></td><td>${t.pf}</td><td>${t.pa}</td><td>${t.rate.toFixed(3)}</td></tr>`});
     h+="</table></div>"}
-  // 淘汰賽
-  const ko=ms.filter(m=>["四強","季殿","冠亞"].includes(m.kind));
-  h+="<h2>四強・季殿・冠亞</h2><div class='grid'>"+ko.map(card).join("")+"</div>";
   // 小組賽程
   const gm=ms.filter(m=>!["四強","季殿","冠亞"].includes(m.kind));
   h+="<h2>小組賽賽程與比數</h2><div class='grid'>"+gm.map(card).join("")+"</div>";
-  // 最終名次
-  const f=data._final&&data._final.find(r=>r[0]==cur);
-  if(f&&f.slice(1,5).some(x=>x)){
-    h+="<h2>最終名次</h2><div class='final'>"+["第1名","第2名","第3名","第4名"].map((n,i)=>`<div><small>${n}</small><b>${esc(f[i+1]||"—")}</b></div>`).join("")+"</div>"}
   $("#app").innerHTML=h}
 
 function card(m){
